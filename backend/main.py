@@ -1,6 +1,7 @@
 from fastapi import FastAPI, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 import csv
+import pandas as pd
 
 app = FastAPI()
 
@@ -11,6 +12,81 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+NICKNAMES = {
+    "bob": "robert",
+    "bobby": "robert",
+    "rob": "robert",
+    "robby": "robert",
+    "liz": "elizabeth",
+    "beth": "elizabeth",
+    "lizzy": "elizabeth",
+    "mike": "michael",
+    "mikey": "michael",
+    "tony": "anthony",
+    "tonio": "anthony",
+    "joe": "joseph",
+    "joey": "joseph",
+    "pepe": "joseph",
+    "johnny": "john",
+    "jon": "john",
+}
+
+app.state.roster = []
+
+def cheap_distance(a, b):
+    if abs(len(a) - len(b)) > 1:
+        return 99
+    mismatches = sum(1 for x, y in zip(a, b) if x != y)
+    return mismatches
+
+def match_name(first, last, email=None):
+    roster = app.state.roster
+
+    first = first.lower().strip()
+    last = last.lower().strip()
+
+    # Apply nickname normalization
+    first_norm = NICKNAMES.get(first, first)
+
+    best_match = None
+    best_confidence = 0
+
+    for member in roster:
+        mf = member["first_name"].lower().strip()
+        ml = member["last_name"].lower().strip()
+        mem_email = member.get("email", "").lower().strip()
+
+        # 1. Exact match
+        if mf == first_norm and ml == last:
+            return {"member": member, "confidence": 1.0}
+
+        # 2. Nickname match
+        if mf == first_norm and ml == last:
+            return {"member": member, "confidence": 0.95}
+
+        # 3. Initials match
+        if first_norm[0] == mf[0] and last == ml:
+            if best_confidence < 0.85:
+                best_match = member
+                best_confidence = 0.85
+
+        # 4. Cheap typo match
+        if cheap_distance(first_norm, mf) <= 1 and last == ml:
+            if best_confidence < 0.75:
+                best_match = member
+                best_confidence = 0.75
+
+        # 5. Email match (last resort)
+        if email and mem_email and email.lower().strip() == mem_email:
+            if best_confidence < 0.99:
+                best_match = member
+                best_confidence = 0.99
+
+    if best_match:
+        return {"member": best_match, "confidence": best_confidence}
+
+    return None
 
 @app.post("/upload-csv")
 async def upload_csv(file: UploadFile = File(...)):
@@ -35,3 +111,62 @@ async def upload_csv(file: UploadFile = File(...)):
         if len(rows) >= 100:
             break
     return {"rows": rows}
+
+@app.post("/upload-roster")
+async def upload_roster(file: UploadFile = File(...)):
+    if file.filename.endswith(".xlsx"):
+        df = pd.read_excel(file.file)
+    else:
+        try:
+            df = pd.read_csv(file.file, encoding="utf-8")
+        except UnicodeDecodeError:
+            df = pd.read_csv(file.file, encoding="latin1")
+
+    df = df.rename(columns={
+        "First Name": "first_name",
+        "Last Name": "last_name",
+        "Email": "email"
+    })
+    df["first_name"] = df["first_name"].str.strip().str.lower()
+    df["last_name"] = df["last_name"].str.strip().str.lower()
+
+    if "email" in df.columns:
+        df["email"] = df["email"].astype(str).str.strip().str.lower()
+    else:
+        df["email"] = ""
+
+    app.state.roster = df.to_dict(orient="records")
+    return {"rows": len(app.state.roster)}
+
+@app.post("/upload-contributions")
+async def upload_contributions(file: UploadFile = File(...)):
+    df = pd.read_excel(file.file) if file.filename.endswith(".xlsx") else pd.read_csv(file.file)
+
+    df = df.rename(columns={
+        "First Name": "first_name",
+        "Last Name": "last_name",
+        "Email": "email",
+        "Amount": "amount",
+        "Created On": "date"
+    })
+    # Normalize names
+    df["first_name"] = df["first_name"].str.strip().str.lower()
+    df["last_name"] = df["last_name"].str.strip().str.lower()
+
+    results = []
+
+    # Loop through each contribution row
+    for _, row in df.iterrows():
+
+        # Match against roster
+        match = match_name(row["first_name"], row["last_name"], email=row.get("email"))
+
+        # Append result
+        results.append({
+            "raw_name": f"{row['first_name']} {row['last_name']}",
+            "matched_member": match,
+            "amount": row["amount"],
+            "date": row["date"]
+        })
+
+    return {"results": results}
