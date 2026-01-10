@@ -151,33 +151,49 @@ export default function App() {
               React.createElement(
                 "tbody",
                 { key: "tbody" },
-                visibleRows.map(function (row, index) {
-                  const conf = row.matched_member?.confidence || 0;
-                  const bg =
-                    conf >= 0.95
-                      ? "#d4ffd4"
-                      : conf >= 0.75
-                      ? "#fff7cc"
-                      : "#ffd4d4";
+                visibleRows
+                  .filter(r => !r.matched_member)
+                  .map(function (row, index) {
+                    const conf = row.matched_member?.confidence || 0;
+                    const bg =
+                      conf >= 0.95
+                        ? "#d4ffd4"
+                        : conf >= 0.75
+                        ? "#fff7cc"
+                        : "#ffd4d4";
 
-                  const matched = row.matched_member
-                    ? `${row.matched_member.member.first_name} ${row.matched_member.member.last_name}`
-                    : "No match";
+                    const matched = row.matched_member
+                      ? `${row.matched_member.member.first_name} ${row.matched_member.member.last_name}`
+                      : "No match";
 
-                  const confText = row.matched_member
-                    ? Math.round(conf * 100) + "%"
-                    : "-";
+                    const confText = row.matched_member
+                      ? Math.round(conf * 100) + "%"
+                      : "-";
 
-                  return React.createElement(
-                    "tr",
-                    { key: index, style: { background: bg } },
-                    [
-                      React.createElement("td", { key: "raw" }, row.raw_name),
-                      React.createElement("td", { key: "match" }, matched),
-                      React.createElement("td", { key: "conf" }, confText),
-                      React.createElement("td", { key: "amt" }, row.amount),
-                      React.createElement("td", { key: "date" }, row.date)
-                    ]
+                    return React.createElement(
+                      "tr",
+                      { key: index, style: { background: bg } },
+                      [
+                        React.createElement("td", { key: "raw" }, row.raw_name),
+                        React.createElement("td", { key: "match" }, matched),
+                        React.createElement("td", { key: "conf" }, confText),
+                        React.createElement("td", { key: "amt" }, row.amount),
+                        React.createElement("td", { key: "date" }, row.date),
+                        React.createElement(
+                          "td",
+                          { key: "dbg" },
+                          React.createElement(
+                            "button",
+                            {
+                              onClick: function () {
+                                console.log("Debug Attempst:", row.debug)
+                                alert("Debug Info printed to console")
+                              }
+                            },
+                            "Debug"
+                          )
+                        )
+                      ]
                   );
                 })
               ),

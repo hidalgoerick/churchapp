@@ -43,27 +43,37 @@ def cheap_distance(a, b):
 def match_name(first, last, email=None):
     roster = app.state.roster
 
-    first = first.lower().strip()
-    last = last.lower().strip()
+    first = (first or "").strip().lower()
+    last = (last or "").strip().lower()
+    email = (email or "").strip().lower()
+
+    debug_attempts = []
 
     # Apply nickname normalization
     first_norm = NICKNAMES.get(first, first)
 
     best_match = None
-    best_confidence = 0
+    best_confidence = 0.0
 
     for member in roster:
         mf = member["first_name"].lower().strip()
         ml = member["last_name"].lower().strip()
         mem_email = member.get("email", "").lower().strip()
 
+        debug_attempts.append({
+            "tried_1": first,
+            "tried_last": last,
+            "member_first": mf,
+            "member_last": ml
+        })
+
         # 1. Exact match
         if mf == first_norm and ml == last:
-            return {"member": member, "confidence": 1.0}
+            return {"member": member, "confidence": 1.0, "debug": debug_attempts}
 
         # 2. Nickname match
         if mf == first_norm and ml == last:
-            return {"member": member, "confidence": 0.95}
+            return {"member": member, "confidence": 0.95, "debug": debug_attempts}
 
         # 3. Initials match
         if first_norm[0] == mf[0] and last == ml:
@@ -83,10 +93,14 @@ def match_name(first, last, email=None):
                 best_match = member
                 best_confidence = 0.99
 
-    if best_match:
-        return {"member": best_match, "confidence": best_confidence}
+    if best_match and best_confidence >= 0.75:
+        return {"member": best_match, "confidence": best_confidence, "debug": debug_attempts}
 
-    return None
+    return {
+        "member": None,
+        "confidence": 0.0,
+        "debug": debug_attempts
+    }
 
 @app.post("/upload-csv")
 async def upload_csv(file: UploadFile = File(...)):
@@ -125,7 +139,8 @@ async def upload_roster(file: UploadFile = File(...)):
     df = df.rename(columns={
         "First Name": "first_name",
         "Last Name": "last_name",
-        "Email": "email"
+        "Email": "email",
+        "Region": "region"
     })
     df["first_name"] = df["first_name"].str.strip().str.lower()
     df["last_name"] = df["last_name"].str.strip().str.lower()
@@ -135,13 +150,14 @@ async def upload_roster(file: UploadFile = File(...)):
     else:
         df["email"] = ""
 
+    df["region"] = df["region"].str.strip().str.lower()
+
     app.state.roster = df.to_dict(orient="records")
     return {"rows": len(app.state.roster)}
 
 @app.post("/upload-contributions")
 async def upload_contributions(file: UploadFile = File(...)):
     df = pd.read_excel(file.file) if file.filename.endswith(".xlsx") else pd.read_csv(file.file)
-
     df = df.rename(columns={
         "First Name": "first_name",
         "Last Name": "last_name",
@@ -152,6 +168,8 @@ async def upload_contributions(file: UploadFile = File(...)):
     # Normalize names
     df["first_name"] = df["first_name"].str.strip().str.lower()
     df["last_name"] = df["last_name"].str.strip().str.lower()
+    df["email"] = df["email"].astype(str).str.strip().str.lower()
+    df["email"] = df["email"].replace("nan", "")
 
     results = []
 
@@ -164,9 +182,24 @@ async def upload_contributions(file: UploadFile = File(...)):
         # Append result
         results.append({
             "raw_name": f"{row['first_name']} {row['last_name']}",
-            "matched_member": match,
+            "matched_member": match["member"],
+            "confidence": match["confidence"],
+            "debug": match["debug"],
             "amount": row["amount"],
             "date": row["date"]
         })
-
-    return {"results": results}
+        #print("CONF:", match["confidence"], "MEM:", match["member"])
+        #unmatched = [r for r in results if r["matched_member"] is None]
+        matched_ids = {
+            r["matched_member"]["email"]
+            for r in results
+            if r["matched_member"] is not None
+        }
+    did_not_give = [
+        member for member in app.state.roster
+        if member["email"] not in matched_ids
+    ]
+    return {"results": results,
+            "unmatched_contro": [r for r in results if r["matched_meber"] is None],
+            "did_not_give": did_not_give
+            }
