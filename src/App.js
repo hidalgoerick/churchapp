@@ -8,12 +8,14 @@ export default function App() {
   const pageSize = 50;
   const [page, setPage] = useState(0);
 
+  const filtered = results.filter(r => !r.matched_member);
+
   const start = page * pageSize;
   const end = start + pageSize;
-  const visibleRows = results.slice(start, end);
+  const visibleRows = filtered.slice(start, end);
 
   function nextPage() {
-    if ((page + 1) * pageSize < results.length) {
+    if ((page + 1) * pageSize < filtered.length) {
       setPage(page + 1);
     }
   }
@@ -30,6 +32,20 @@ export default function App() {
 
   function handleContribChange(e) {
     setContribFile(e.target.files[0]);
+  }
+
+  function handleOverride(row, newMember) {
+    const updated = results.map(r => {
+      if ( r == row ) {
+        return {
+          ...r,
+          matched_member: newMember,
+          confidence: 1.0
+        };
+      }
+      return r;
+    });
+    setResults(updated);
   }
 
   function uploadRoster() {
@@ -183,14 +199,35 @@ export default function App() {
                           "td",
                           { key: "dbg" },
                           React.createElement(
-                            "button",
-                            {
-                              onClick: function () {
-                                console.log("Debug Attempst:", row.debug)
-                                alert("Debug Info printed to console")
-                              }
-                            },
-                            "Debug"
+                            "details",
+                            { style: { cursor: "pointer" } },
+                            [
+                              React.createElement("summary", { key: "sum" }, "Debug"),
+                              React.createElement(
+                                "ul",
+                                { key: "list", style: { paddingLeft: "20px" } },
+
+                                row.debug.map((attempt, i) => {
+                                  if (!attempt.member) {
+                                    return React.createElement(
+                                      "li",
+                                      { key: i, style: { color: "gray" } },
+                                      "No member match"
+                                    );
+                                  }
+
+                                  return React.createElement(
+                                    "li",
+                                    {
+                                      key: i,
+                                      style: { cursor: "pointer", color: "blue" },
+                                      onClick: () => handleOverride(row, attempt.member)
+                                    },
+                                    `${attempt.member.first_name} ${attempt.member.last_name}`
+                                  );
+                                })
+                              )
+                            ]
                           )
                         )
                       ]
@@ -221,14 +258,14 @@ export default function App() {
                     "Page " +
                       (page + 1) +
                       " of " +
-                      Math.ceil(results.length / pageSize)
+                      Math.ceil(filtered.length / pageSize)
                   ),
                   React.createElement(
                     "button",
                     {
                       key: "next",
                       onClick: nextPage,
-                      disabled: (page + 1) * pageSize >= results.length
+                      disabled: (page + 1) * pageSize >= filtered.length
                     },
                     "Next"
                   )

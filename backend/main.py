@@ -59,43 +59,48 @@ def match_name(first, last, email=None):
         mf = member["first_name"].lower().strip()
         ml = member["last_name"].lower().strip()
         mem_email = member.get("email", "").lower().strip()
-
-        debug_attempts.append({
-            "tried_1": first,
-            "tried_last": last,
-            "member_first": mf,
-            "member_last": ml
-        })
+        
+        score = 0.0
 
         # 1. Exact match
         if mf == first_norm and ml == last:
+            score = 1.0
+            debug_attempts.append({"member": member, "score": score})
             return {"member": member, "confidence": 1.0, "debug": debug_attempts}
 
         # 2. Nickname match
         if mf == first_norm and ml == last:
+            score = 0.95
+            debug_attempts.append({"member": member, "score": score})
             return {"member": member, "confidence": 0.95, "debug": debug_attempts}
 
         # 3. Initials match
         if first_norm[0] == mf[0] and last == ml:
+            score = 0.85
             if best_confidence < 0.85:
                 best_match = member
                 best_confidence = 0.85
 
         # 4. Cheap typo match
         if cheap_distance(first_norm, mf) <= 1 and last == ml:
+            score = 0.75
             if best_confidence < 0.75:
                 best_match = member
                 best_confidence = 0.75
 
         # 5. Email match (last resort)
         if email and mem_email and email.lower().strip() == mem_email:
+            score = 0.99
             if best_confidence < 0.99:
                 best_match = member
                 best_confidence = 0.99
 
+        if score >= 0.5:
+            print("HERREEEEEEE")
+            debug_attempts.append({"member": member, "score": score})
+
     if best_match and best_confidence >= 0.75:
         return {"member": best_match, "confidence": best_confidence, "debug": debug_attempts}
-
     return {
         "member": None,
         "confidence": 0.0,
@@ -200,6 +205,6 @@ async def upload_contributions(file: UploadFile = File(...)):
         if member["email"] not in matched_ids
     ]
     return {"results": results,
-            "unmatched_contro": [r for r in results if r["matched_meber"] is None],
+            "unmatched_contro": [r for r in results if r["matched_member"] is None],
             "did_not_give": did_not_give
             }
