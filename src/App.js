@@ -4,6 +4,7 @@ export default function App() {
   const [rosterFile, setRosterFile] = useState(null);
   const [contribFile, setContribFile] = useState(null);
   const [results, setResults] = useState([]);
+  const [didNotGive, setDidNotGive] = useState([]);
 
   const pageSize = 50;
   const [page, setPage] = useState(0);
@@ -24,6 +25,13 @@ export default function App() {
     if (page > 0) {
       setPage(page - 1);
     }
+  }
+  function cap(str) {
+    if (!str) return "";
+    return str
+      .split(/[\s-]+/) // split on spaces or hyphens
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(" ");
   }
 
   function handleRosterChange(e) {
@@ -84,10 +92,16 @@ export default function App() {
       .then(res => res.json())
       .then(data => {
         setResults(data.results || []);
+        setDidNotGive(data.did_not_give);
         setPage(0);
       })
       .catch(err => console.error("Contrib upload error:", err));
   }
+  React.createElement(
+    "div",
+    { style: { margin: "10px 0", fontWeight: "bold" } },
+    `Total Did Not Give: ${didNotGive.length}`
+  )
 
   return React.createElement(
     "div",
@@ -154,10 +168,10 @@ export default function App() {
                   "tr",
                   null,
                   [
-                    React.createElement("th", { key: "h1" }, "Raw Name"),
-                    React.createElement("th", { key: "h2" }, "Matched Name"),
-                    React.createElement("th", { key: "h3" }, "Confidence"),
-                    React.createElement("th", { key: "h4" }, "Amount"),
+                    React.createElement("th", { key: "h1" }, "First Name"),
+                    React.createElement("th", { key: "h2" }, "lastName"),
+                    React.createElement("th", { key: "h3" }, "Email"),
+                    React.createElement("th", { key: "h4" }, "Region"),
                     React.createElement("th", { key: "h5" }, "Date")
                   ]
                 )
@@ -166,71 +180,17 @@ export default function App() {
               // BODY
               React.createElement(
                 "tbody",
-                { key: "tbody" },
-                visibleRows
-                  .filter(r => !r.matched_member)
-                  .map(function (row, index) {
-                    const conf = row.matched_member?.confidence || 0;
-                    const bg =
-                      conf >= 0.95
-                        ? "#d4ffd4"
-                        : conf >= 0.75
-                        ? "#fff7cc"
-                        : "#ffd4d4";
-
-                    const matched = row.matched_member
-                      ? `${row.matched_member.member.first_name} ${row.matched_member.member.last_name}`
-                      : "No match";
-
-                    const confText = row.matched_member
-                      ? Math.round(conf * 100) + "%"
-                      : "-";
-
-                    return React.createElement(
-                      "tr",
-                      { key: index, style: { background: bg } },
-                      [
-                        React.createElement("td", { key: "raw" }, row.raw_name),
-                        React.createElement("td", { key: "match" }, matched),
-                        React.createElement("td", { key: "conf" }, confText),
-                        React.createElement("td", { key: "amt" }, row.amount),
-                        React.createElement("td", { key: "date" }, row.date),
-                        React.createElement(
-                          "td",
-                          { key: "dbg" },
-                          React.createElement(
-                            "details",
-                            { style: { cursor: "pointer" } },
-                            [
-                              React.createElement("summary", { key: "sum" }, "Debug"),
-                              React.createElement(
-                                "ul",
-                                { key: "list", style: { paddingLeft: "20px" } },
-
-                                row.debug.map((attempt, i) => {
-                                  if (!attempt.member) {
-                                    return React.createElement(
-                                      "li",
-                                      { key: i, style: { color: "gray" } },
-                                      "No member match"
-                                    );
-                                  }
-
-                                  return React.createElement(
-                                    "li",
-                                    {
-                                      key: i,
-                                      style: { cursor: "pointer", color: "blue" },
-                                      onClick: () => handleOverride(row, attempt.member)
-                                    },
-                                    `${attempt.member.first_name} ${attempt.member.last_name}`
-                                  );
-                                })
-                              )
-                            ]
-                          )
-                        )
-                      ]
+                { key: "tbody-didnotgive" },
+                didNotGive.map((member, index) => {
+                  return React.createElement(
+                    "tr",
+                    { key: index },
+                    [
+                      React.createElement("td", { key: "fn" }, cap(member.first_name)),
+                      React.createElement("td", { key: "ln" }, cap(member.last_name)),
+                      React.createElement("td", { key: "email" }, member.email),
+                      React.createElement("td", { key: "region" }, cap(member.region) || "")
+                    ]
                   );
                 })
               ),

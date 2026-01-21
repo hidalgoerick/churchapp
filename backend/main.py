@@ -96,8 +96,9 @@ def match_name(first, last, email=None):
                 best_confidence = 0.99
 
         if score >= 0.5:
-            print("HERREEEEEEE")
+            #print(member, score)
             debug_attempts.append({"member": member, "score": score})
+        debug_attempts.append({"member": member, "score": score})
 
     if best_match and best_confidence >= 0.75:
         return {"member": best_match, "confidence": best_confidence, "debug": debug_attempts}
@@ -145,7 +146,8 @@ async def upload_roster(file: UploadFile = File(...)):
         "First Name": "first_name",
         "Last Name": "last_name",
         "Email": "email",
-        "Region": "region"
+        "Region": "region",
+        "Family ID": "family_id"
     })
     df["first_name"] = df["first_name"].str.strip().str.lower()
     df["last_name"] = df["last_name"].str.strip().str.lower()
@@ -157,6 +159,19 @@ async def upload_roster(file: UploadFile = File(...)):
 
     df["region"] = df["region"].str.strip().str.lower()
 
+    if "family_id" in df.columns:
+        df["family_id"] = df["family_id"].astype(str).str.strip()
+    else:
+        df["family_id"] = None
+
+    # Convert empty strings to None
+    df["family_id"] = df["family_id"].replace(["", "nan", "NaN", "None"], None)
+
+    # Assign unique family IDs to singles
+    df["family_id"] = df["family_id"].where(
+        df["family_id"].notna(),
+        [f"single-{i}" for i in df.index]
+    )
     app.state.roster = df.to_dict(orient="records")
     return {"rows": len(app.state.roster)}
 
@@ -168,13 +183,16 @@ async def upload_contributions(file: UploadFile = File(...)):
         "Last Name": "last_name",
         "Email": "email",
         "Amount": "amount",
-        "Created On": "date"
+        "Created On": "date",
+        "Fund Name": "fund_name"
     })
     # Normalize names
     df["first_name"] = df["first_name"].str.strip().str.lower()
     df["last_name"] = df["last_name"].str.strip().str.lower()
     df["email"] = df["email"].astype(str).str.strip().str.lower()
     df["email"] = df["email"].replace("nan", "")
+    df["fund_name"] = df["fund_name"].astype(str).str.strip().str.lower()
+    df = df[df["fund_name"] == "weekly contribution"]
 
     results = []
 
@@ -195,15 +213,22 @@ async def upload_contributions(file: UploadFile = File(...)):
         })
         #print("CONF:", match["confidence"], "MEM:", match["member"])
         #unmatched = [r for r in results if r["matched_member"] is None]
-        matched_ids = {
-            r["matched_member"]["email"]
-            for r in results
-            if r["matched_member"] is not None
-        }
+    matched_ids = {
+        r["matched_member"]["email"].lower().strip()
+        for r in results
+        if r["matched_member"] is not None
+    }
+    families_given = [
+        r["matched_member"]["family_id"]
+        for r in results
+        if r["matched_member"] is not None
+    ]
     did_not_give = [
         member for member in app.state.roster
-        if member["email"] not in matched_ids
+        if member["family_id"].lower().strip() not in families_given
     ]
+    for m in app.state.roster[:5]:
+        print(m)
     return {"results": results,
             "unmatched_contro": [r for r in results if r["matched_member"] is None],
             "did_not_give": did_not_give
